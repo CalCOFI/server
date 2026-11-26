@@ -256,6 +256,15 @@ services:
         DUCKDB_JDBC_VERSION: "1.5.2.1"
     image: calcofi-erddap:duckdb
     restart: unless-stopped
+    # HARD cgroup cap on the whole container: JVM heap (ERDDAP_MEMORY, 4g) + JVM
+    # overhead + the DuckDB JDBC driver's native allocation (memory_limit 1500MB
+    # per connection in datasets.xml, which -Xmx does not bound). Without it a
+    # heavy query can exhaust the 15.6 GB host and take every service down
+    # (2026-07-25, 2026-09-08); with it the kernel OOM-kills this container only
+    # and `restart: unless-stopped` brings it back. memswap_limit == mem_limit
+    # disables swap for the container so the cap is real.
+    mem_limit: 8g
+    memswap_limit: 8g
     depends_on:
       erddap_init:
         condition: service_completed_successfully

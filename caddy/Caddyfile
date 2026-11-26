@@ -384,7 +384,20 @@ it is refused. Two supported ways to get the same data:
 Questions: https://github.com/CalCOFI/workflows/issues
 ` 403
 		}
-		reverse_proxy erddap:8080
+		# Data outputs must start answering within 60 s. Of 32,962 requests on
+		# 2026-11-19..26 only 257 ran past 20 s, nearly all one distributed
+		# scraper (python-requests from dozens of addresses) pulling
+		# calcofi_ctd_measurement.nc at 2-6 minutes a query. ERDDAP builds a .nc
+		# fully before sending headers, so this cuts those; a stream that has
+		# started (.csv) is not interrupted. Caddy answers 502. NOTE: ERDDAP does
+		# not cancel the query when the connection closes, so this sheds waiting
+		# clients and discourages the scraper; it does not free the work already
+		# started. The container mem_limit is what bounds that.
+		reverse_proxy erddap:8080 {
+			transport http {
+				response_header_timeout 60s
+			}
+		}
 	}
 
 	handle {
