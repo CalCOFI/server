@@ -164,3 +164,19 @@ reset and a stop/start.
   and `/ssd/share/pg_backups` (20 GB) have not been reviewed.
 - An earlier `sudo journalctl` query during the second stall hung and may have
   made it worse; avoid heavy reads on a host that is already stalling.
+
+### Correction, 2026-11-26: the cause was the kernel, not the full disk
+
+- The stalls continued at 52% full (2026-11-17 ~23:15 UTC), so freeing space
+  was not the fix.
+- `linux-image-6.1.0-55-cloud-amd64` (6.1.192-1) was installed by the patch job
+  on 2026-11-16 06:16 UTC; every boot from 2026-11-16 20:53 through 2026-11-18
+  ran it and stalled with the ext4 allocator trace.
+- Since 2026-11-18 21:56 UTC the server boots `6.1.0-52-cloud-amd64`
+  (6.1.180-1): `GRUB_DEFAULT` in `/etc/default/grub` names it, and
+  `linux-image-6.1.0-55-cloud-amd64` and `linux-image-cloud-amd64` are on apt
+  hold. It then ran eight days with no allocator trace in the kernel log, until
+  a manual reset on 2026-11-26 17:26 UTC (not caused by a stall).
+- Still to do: lift the hold only for a kernel newer than 6.1.192-1, and test
+  it with a planned reboot. 6.1.0-53 and -54 were removed, so -52 is the only
+  fallback on disk.
