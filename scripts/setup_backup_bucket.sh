@@ -6,6 +6,8 @@
 # Layout (written by rclone/backup.sh, scripts/pg_restore_drill.sh, scripts/pg_upgrade_18.sh):
 #   postgres/daily|weekly|monthly/   mirror of /share/pg_backups rotation (sync: deletes follow)
 #   postgres/manual/<date>/          pre-upgrade and ad-hoc dumps (globals.sql + <db>.dump -Fc)
+#   postgres/manual/2026-12-19-calcofi-final/  the retired CTD team database (calcofi.dump -Fc +
+#                                    globals.sql); copy-only, so the nightly sync never deletes it
 #   postgres/legacy-2022/            the two 2022 .sql dumps that used to sit in PUBLIC gs://calcofi-db/
 #   postgres/legacy-2024/            /share/pg_backups/_old (four 2024 .dump files)
 #   postgres/_status/                last_success.json, last_drill.json

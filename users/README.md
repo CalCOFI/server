@@ -1,9 +1,16 @@
 # Server user accounts
 
+> **The `calcofi` database these accounts were created for was retired on 2026-12-19** (README
+> "Retired: the CTD team's calcofi database"). Its group roles `calcofi_*` (all but the empty
+> `calcofi_reader`, kept for a postgis setting) and the per-person schemas are gone with it; while the database is absent, `add_user.sh` creates or keeps only
+> the plain login role (no group roles, no schema). Whether the accounts themselves are
+> removed is undecided, so `users.csv`, `add_user.sh` and `remove_user.sh` stay as they are;
+> the text below describes how the accounts were set up.
+
 `users.csv` is the registry; `keys/<username>.pub` holds each person's SSH **public** key
 (public keys are safe in git — never commit a private key). `scripts/add_user.sh` turns a
 row into: a host login (SSH/SFTP, key-only), membership of group `calcofi` (shared
-`/share/data/ctd`), a PostgreSQL login role in the `calcofi` database with the group roles
+`/share/data/ctd`), a PostgreSQL login role with the group roles
 listed in `pg_roles`, a personal schema, `~/.pgpass` on the server holding the generated DB
 password, the same password on their pgAdmin account (until Google sign-in is enabled), and —
 when `rstudio=yes` — the mirrored account inside the `rstudio` container so

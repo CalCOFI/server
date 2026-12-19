@@ -3,7 +3,8 @@
 # on the host (see README "Database backups"):
 #   15 3 * * 0  /share/github/CalCOFI/server/scripts/pg_restore_drill.sh >> /share/logs/pg_restore_drill.log 2>&1
 #
-# For each database in DRILL_DBS it
+# For each database in DRILL_DBS (default: gis, the only database in the rotation since the
+# CTD team's `calcofi` database was retired on 2026-12-19; keep the cron line free of DRILL_DBS) it
 #   1. fetches the NEWEST daily dump from GCS (not from the local rotation — the point is to
 #      prove the copy we would actually reach for after losing the disk),
 #   2. restores it into <db>_drill on the live server (`gunzip | psql`, the documented path),
@@ -15,7 +16,7 @@
 set -uo pipefail
 
 REMOTE="${BACKUP_GCS_REMOTE:-gcs-calcofi-sa:calcofi-backups/postgres}"
-DRILL_DBS="${DRILL_DBS:-gis}"          # space-separated; add calcofi once WS2 lands
+DRILL_DBS="${DRILL_DBS:-gis}"          # space-separated; a name with no off-site dump FAILS the drill
 WORK=/share/pg_backups/_drill
 STATUS_DIR=/share/pg_backups/_status
 STATUS="$STATUS_DIR/last_drill.json"

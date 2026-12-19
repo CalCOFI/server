@@ -9,6 +9,9 @@
 #   postgres: LOGIN role <username> IN ROLE <pg_roles> (calcofi db); personal schema;
 #            default privileges so what they create in work/ and their schema is shared;
 #            generated password -> ~/.pgpass (localhost + postgis lines), mode 600
+#            The `calcofi` database and its calcofi_* group roles were RETIRED 2026-12-19: while
+#            that database is absent, the group roles, schema and default privileges are
+#            skipped (a LOGIN role is still created/kept, so ~/.pgpass and pgAdmin stay coherent).
 #   pgadmin : the pgAdmin account (email) gets the same password (internal auth);
 #            irrelevant once Google sign-in is on
 #   rstudio : (rstudio=yes) same uid/username inside the rstudio container, groups
@@ -77,21 +80,30 @@ for U in "${TARGETS[@]}"; do
   fi
   [ -n "$PW" ] || PW=$(genpw)
   IN_ROLE=$(echo "$PGROLES" | tr ';' ',')
+  HAVE_CALCOFI_DB=$(psql_c postgres "SELECT 1 FROM pg_database WHERE datname='calcofi'")
   if [ "$(psql_c postgres "SELECT 1 FROM pg_roles WHERE rolname='$U'")" = "1" ]; then
-    echo "  pg role exists; re-granting $IN_ROLE"
-    for r in ${IN_ROLE//,/ }; do run "psql_c postgres \"GRANT $r TO $U\""; done
+    if [ "$HAVE_CALCOFI_DB" = "1" ]; then
+      echo "  pg role exists; re-granting $IN_ROLE"
+      for r in ${IN_ROLE//,/ }; do run "psql_c postgres \"GRANT $r TO $U\""; done
+    else
+      echo "  pg role exists; calcofi database retired — group roles ($IN_ROLE) not granted"
+    fi
     # password only (re)set when we had to generate one (no .pgpass on disk)
     grep -q ":$U:" $HOME_/.pgpass 2>/dev/null || run "psql_c postgres \"ALTER ROLE $U PASSWORD '$PW'\""
-  else
+  elif [ "$HAVE_CALCOFI_DB" = "1" ]; then
     run "psql_c postgres \"CREATE ROLE $U LOGIN PASSWORD '$PW' IN ROLE $IN_ROLE\""
+  else
+    run "psql_c postgres \"CREATE ROLE $U LOGIN PASSWORD '$PW'\""
   fi
-  run "psql_c calcofi \"CREATE SCHEMA IF NOT EXISTS $U AUTHORIZATION $U\""
-  run "psql_c calcofi \"GRANT USAGE ON SCHEMA $U TO calcofi_reader\""
-  # what this person creates is shared: readable by all readers, writable by writers in work
-  run "psql_c calcofi \"ALTER DEFAULT PRIVILEGES FOR ROLE $U IN SCHEMA $U GRANT SELECT ON TABLES TO calcofi_reader\""
-  run "psql_c calcofi \"ALTER DEFAULT PRIVILEGES FOR ROLE $U IN SCHEMA work GRANT ALL ON TABLES TO calcofi_writer\""
-  run "psql_c calcofi \"ALTER DEFAULT PRIVILEGES FOR ROLE $U IN SCHEMA work GRANT ALL ON SEQUENCES TO calcofi_writer\""
-  run "psql_c calcofi \"ALTER DEFAULT PRIVILEGES FOR ROLE $U IN SCHEMA work GRANT SELECT ON TABLES TO calcofi_reader\""
+  if [ "$HAVE_CALCOFI_DB" = "1" ]; then
+    run "psql_c calcofi \"CREATE SCHEMA IF NOT EXISTS $U AUTHORIZATION $U\""
+    run "psql_c calcofi \"GRANT USAGE ON SCHEMA $U TO calcofi_reader\""
+    # what this person creates is shared: readable by all readers, writable by writers in work
+    run "psql_c calcofi \"ALTER DEFAULT PRIVILEGES FOR ROLE $U IN SCHEMA $U GRANT SELECT ON TABLES TO calcofi_reader\""
+    run "psql_c calcofi \"ALTER DEFAULT PRIVILEGES FOR ROLE $U IN SCHEMA work GRANT ALL ON TABLES TO calcofi_writer\""
+    run "psql_c calcofi \"ALTER DEFAULT PRIVILEGES FOR ROLE $U IN SCHEMA work GRANT ALL ON SEQUENCES TO calcofi_writer\""
+    run "psql_c calcofi \"ALTER DEFAULT PRIVILEGES FOR ROLE $U IN SCHEMA work GRANT SELECT ON TABLES TO calcofi_reader\""
+  fi
   if ! grep -q ":$U:" $HOME_/.pgpass 2>/dev/null; then
     # append (a pre-existing .pgpass with other entries is kept), then lock it down
     [ -f $HOME_/.pgpass ] || run "printf '%s\n' '# host:port:database:user:password — the last field is your CalCOFI database password' > $HOME_/.pgpass"

@@ -1,6 +1,10 @@
-# calcofi-postgis: postgis/postgis:18-3.6 + pg_duckdb (DuckDB inside PostgreSQL), so the
-# calcofi database can read the public release Parquet with read_parquet('https://…') and
-# join it to ctd.* without leaving SQL (plan 2026-08-17 WS7 phase 2).
+# calcofi-postgis: postgis/postgis:18-3.6 + pg_duckdb (DuckDB inside PostgreSQL), built so the
+# CTD team's `calcofi` database could read the public release Parquet with
+# read_parquet('https://…') and join it to ctd.* without leaving SQL (plan 2026-08-17 WS7).
+# That database was retired on 2026-12-19; no remaining database (`gis`) uses pg_duckdb. The
+# image is unchanged because dropping it means restarting postgis; do that with the compose
+# `command:` change noted in docker-compose.yml. A restore of the retired database's final
+# dump (README) needs this image, since the dump contains CREATE EXTENSION pg_duckdb.
 #
 # pg_duckdb ships prebuilt in pgduckdb/pgduckdb:18-v1.1.1 (FROM postgres:18-bookworm). The
 # postgis 18-3.6 image is trixie-based, so the extension's .so files (built against bookworm

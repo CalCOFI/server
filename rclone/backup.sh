@@ -23,6 +23,11 @@
 #   _drill/**          the restore drill's scratch space
 #   _status/**         written below, then copied up explicitly
 #   manual/**          COPIED (step 2), not synced — deleting it locally must not delete it off-site
+#                      (the retired `calcofi` database's final dump lives here: manual/2026-12-19-calcofi-final/)
+#
+# Only the databases in the pg_backups service's POSTGRES_DB are dumped (now `gis` alone since
+# 2026-12-19); nothing here names a database. Old calcofi-*.sql.gz files left in daily/weekly/
+# monthly are no longer rotated by pg_backups and are mirrored until they are deleted locally.
 set -eu
 
 SRC="/share/pg_backups"
@@ -59,7 +64,7 @@ if [ -f /share/pgadmin/pgadmin4.db ]; then
   rclone copyto /share/pgadmin/pgadmin4.db "${DST%/postgres}/pgadmin/pgadmin4.db" -q && echo "[$(ts)] pgadmin4.db copied"
 fi
 
-# newest daily object per database, from the DESTINATION (what we actually have off-site)
+# newest daily objects, from the DESTINATION (what we actually have off-site)
 latest="$(rclone lsf "$DST/daily/" --files-only 2>/dev/null | grep -v -- '-latest' | sort | tail -n 5 | tr '\n' ' ')"
 size="$(rclone size "$DST" --json 2>/dev/null || echo '{"count":-1,"bytes":-1}')"
 
