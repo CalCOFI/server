@@ -47,8 +47,10 @@ services:
       - /home/bebest/.ssh:/home/bebest/.ssh   # persistent git/SSH identity for bebest (uid 1003 matches host)
 
   # PostgreSQL 18 + PostGIS 3.6 (upgraded from 17.1/3.5 on 2026-08-19 by dump/restore —
-  # scripts/pg_upgrade_18.sh). Two databases: `gis` (legacy 2022 schema; pg_tileserv,
-  # api.calcofi.io) and `calcofi` (CTD team QA/QC work; postgis/init/*.sql).
+  # scripts/pg_upgrade_18.sh). One database in use: `gis` (legacy 2022 schema; pg_tileserv,
+  # api.calcofi.io). The CTD team's `calcofi` database (schemas ctd/work) was retired on
+  # 2026-12-19; its final dump is gs://calcofi-backups/postgres/manual/2026-12-19-calcofi-final/
+  # (README "Retired: the CTD team's calcofi database").
   #
   # VOLUME — read before "cleaning up": the 18 image's VOLUME is /var/lib/postgresql with
   # PGDATA=/var/lib/postgresql/18/docker, so the named volume below IS the data. Under the
@@ -62,8 +64,12 @@ services:
   postgis:
     container_name: postgis
     # postgis/postgis:18-3.6 + pg_duckdb (./postgis/Dockerfile); `docker compose build postgis`
-    # after editing the Dockerfile. Roll back: image postgis/postgis:18-3.6 (drop build:) and
-    # remove pg_duckdb from shared_preload_libraries.
+    # after editing the Dockerfile. pg_duckdb served only the retired `calcofi` database and no
+    # remaining database uses it. Its two settings below (shared_preload_libraries and
+    # duckdb.postgres_role=calcofi_reader) are deliberately LEFT so this file still matches the
+    # running container: editing `command:` makes `docker compose up -d` recreate (restart)
+    # postgis. Drop both, and the pg_duckdb COPY lines in the Dockerfile, in the next planned
+    # postgis restart; keep the NOLOGIN role calcofi_reader until then (the setting names it).
     image: calcofi-postgis:18-3.6-duckdb
     build: ./postgis
     environment:
@@ -124,7 +130,7 @@ services:
       - postgis
     environment:
       - POSTGRES_HOST=postgis
-      - POSTGRES_DB=gis calcofi
+      - POSTGRES_DB=gis
       - POSTGRES_USER=admin
       - POSTGRES_PASSWORD=${PASSWORD}
       - POSTGRES_EXTRA_OPTS=-Z6 --blobs
@@ -161,8 +167,9 @@ services:
   # enabled (.env PGADMIN_AUTH_SOURCES + client id/secret) they log in with their Google
   # account, and OAUTH2_AUTO_CREATE_USER=False keeps it an allow-list — an unknown Google
   # account is refused even though it authenticates. The internal `ben@ecoquants.com`
-  # account (PGADMIN_DEFAULT_*) stays as break-glass. Servers `calcofi`/`gis` are registered
-  # once by the admin and SHARED, so every user sees them and supplies their own DB password.
+  # account (PGADMIN_DEFAULT_*) stays as break-glass. Server `gis` is registered once by the
+  # admin and SHARED, so every user sees it and supplies their own DB password (the `calcofi`
+  # server entry was removed with the database, 2026-12-19).
   # PGADMIN_CONFIG_* -> /pgadmin4/config_distro.py (Python literals, hence the quoting).
   pgadmin:
     container_name: pgadmin

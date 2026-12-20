@@ -9,4 +9,4 @@ id "$U" >/dev/null 2>&1 && { usermod -L -s /usr/sbin/nologin "$U"; mv -f /home/$
 docker exec postgis psql -U admin -d postgres -qtAc "ALTER ROLE $U NOLOGIN" 2>/dev/null && echo "postgres: $U NOLOGIN" || true
 [ -n "$EMAIL" ] && docker exec pgadmin /venv/bin/python3 /pgadmin4/setup.py update-user "$EMAIL" --inactive >/dev/null 2>&1 && echo "pgadmin: $EMAIL inactive" || true
 docker exec rstudio id "$U" >/dev/null 2>&1 && docker exec rstudio usermod -L "$U" && echo "rstudio: locked $U" || true
-echo "data kept: /home/$U, schema $U in calcofi, files in /share/data/ctd. Reverse with usermod -U / ALTER ROLE LOGIN / update-user --active."
+echo "data kept: /home/$U, files in /share/data/ctd (the personal schema in the retired calcofi database went with it; final dump in gs://calcofi-backups). Reverse with usermod -U / ALTER ROLE LOGIN / update-user --active."

@@ -1,5 +1,5 @@
 # server
-calcofi.io server setup for R Shiny apps, RStudio IDE, R Plumber API, temporary PostGIS database, pg_tileserv
+calcofi.io server setup for R Shiny apps, RStudio IDE, R Plumber API, the legacy PostGIS database, pg_tileserv
 
 > **Outages and post-mortems: [INCIDENTS.md](INCIDENTS.md).** Read it before
 > debugging an unreachable server — it has the off-box diagnostic order that
@@ -86,38 +86,67 @@ replaces the default base entirely and is parsed with stricter flags, failing on
 On an ERDDAP image upgrade, re-derive `messages.xml` from the new default and
 re-apply the `startBodyHtml5` block.
 
-## PostgreSQL (18 + PostGIS 3.6) — `gis` + `calcofi`
+## PostgreSQL (18 + PostGIS 3.6) — `gis`
 
 `postgis` service in `docker-compose.yml` (settings as `-c` flags there; see the comment block
-for the volume history). Two databases:
+for the volume history). One database in use:
 
 | db | what | who |
 |---|---|---|
 | `gis` | legacy 2022 schema (`public`, `dev*`, `prod`) behind tile.calcofi.io / api.calcofi.io | `admin`, `mfrants`, `ro_user` |
-| `calcofi` | CTD team QA/QC work: schemas `ctd` (curated, owner `calcofi_admin`), `work` (shared scratch), one personal schema per person; `postgis/init/*.sql` | group roles `calcofi_reader/writer/curator/loader/admin` + one login role per person (`users/users.csv`) |
 
 Reach it only through an SSH tunnel (port 5432 is bound to 127.0.0.1 and GCP's firewall
-blocks it) or from the compose network (`host=postgis`, e.g. from the `rstudio` container —
-no tunnel, `RPostgres` + `~/.pgpass` just works). User instructions:
-https://calcofi.io/docs/server-access.html. Upgrade history: `scripts/pg_upgrade_18.sh`
-(2026-08-19, dump/restore 17.1→18.6, log in `/share/logs/pg_upgrade_18.log`).
+blocks it) or from the compose network (`host=postgis`). Upgrade history:
+`scripts/pg_upgrade_18.sh` (2026-08-19, dump/restore 17.1→18.6, log in
+`/share/logs/pg_upgrade_18.log`; it still names `postgis/init/*.sql`, which are in git history
+before the retirement below).
 
-Two bridges to the DuckDB release, one in each direction:
+### Retired: the CTD team's `calcofi` database (2026-12-19)
 
-- **release → PG**: `release.{cruise,ship,dataset}` views read the public release Parquet
-  live via pg_duckdb (`postgis/init/50_release_views.sql`, version-pinned in the URLs;
-  `CalCOFI/workflows` `scripts/deploy_consumers.sh` step 3b re-points them at each promoted
-  release).
-- **PG → release**: `scripts/pg_flag_snapshot.sh` (host cron 01:20 UTC) publishes the CTD QC
-  ledger to public `gs://calcofi-db/qc/ctd/{flag_accepted,flag_ledger}.parquet` +
-  `flag_meta.json`, so the release ingest can apply accepted flags with no live PG
-  dependency.
+The CTD team said on 2026-12-17 that the multi-user PostgreSQL QA/QC database is not needed,
+and on 2026-12-19 it was shut down and removed. It held schemas `ctd` (verbatim scans, the flag
+ledger: 575 proposed + 4 withdrawn flags, none ever accepted), `work`, and `release.*` views over
+the public release Parquet (read through pg_duckdb), plus the nightly
+`scripts/pg_flag_snapshot.sh` export of the ledger to `gs://calcofi-db/qc/ctd/`. Removed from
+git: `postgis/init/*.sql` (roles, database, schemas, `ctd.*`, release views) and
+`scripts/pg_flag_snapshot.{sh,R}`; the `pg_backups` service now dumps `gis` alone, the weekly
+drill defaults to `gis`, and the `calcofi_*` group and service roles were dropped, except the
+empty NOLOGIN `calcofi_reader`, which the still-set `duckdb.postgres_role` names until `postgis`
+next restarts (see the comment in `docker-compose.yml`). The one-person accounts that
+`scripts/add_user.sh` made for it (`users/`) are untouched pending a decision; they now hold
+no database privileges.
+
+`gs://calcofi-db/qc/ctd/` keeps its last export (`flag_accepted.parquet` is empty of accepted
+flags, so the release ingest is unaffected); nothing refreshes it any more.
+
+**Final dump**, kept in the private bucket (copy-only prefix, never touched by the nightly sync):
+`gs://calcofi-backups/postgres/manual/2026-12-19-calcofi-final/` holding `calcofi.dump`
+(`pg_dump -Fc`), `globals.sql` (every role, with password hashes), `MD5SUMS.txt` and
+`rowcounts.txt`. To restore it (needs the `calcofi-postgis:18-3.6-duckdb` image, because the dump
+contains `CREATE EXTENSION pg_duckdb`; about 6 GB restored):
+
+```bash
+D=/share/pg_backups/manual/2026-12-19-calcofi-final
+sudo mkdir -p $D && docker exec rclone rclone copy \
+  gcs-calcofi-sa:calcofi-backups/postgres/manual/2026-12-19-calcofi-final /share/pg_backups/manual/2026-12-19-calcofi-final
+(cd $D && md5sum -c MD5SUMS.txt)
+# roles first (errors for roles that already exist, e.g. admin, are expected)
+docker exec -i postgis psql -U admin -d postgres < $D/globals.sql
+docker exec postgis createdb -U admin -O calcofi_admin calcofi
+docker exec postgis pg_restore -U admin -d calcofi -j4 $D/calcofi.dump
+```
+
+The older nightly `calcofi-*.sql.gz` files in `gs://calcofi-backups/postgres/{daily,weekly,monthly}/`
+fall to the 90-day noncurrent-version deletion once removed from the local rotation.
 
 ## Users (SSH/SFTP + database accounts) — `users/`
 
 `users/users.csv` + `users/keys/<username>.pub` → `sudo scripts/add_user.sh <username>|--all`
 (idempotent) → host login (key-only, group `calcofi`, no sudo), DB role + personal schema +
 `~/.pgpass`, pgAdmin account, mirrored `rstudio` account. `scripts/remove_user.sh` locks.
+These accounts were created for the CTD team's `calcofi` database, retired 2026-12-19 (see
+"Retired" under PostgreSQL); until a decision on them, `add_user.sh` skips the group roles and
+schema while that database is absent.
 Details in [`users/README.md`](users/README.md). The older "Add user" section below is the
 2022 manual procedure (historical).
 
@@ -177,9 +206,9 @@ Two things that look like gaps and are **deliberate** — check here before
 ## pgAdmin — https://pgadmin.calcofi.io (`dpage/pgadmin4:9.17`, pinned)
 
 Server mode. Accounts are pre-created by `add_user.sh` (internal auth; password = the
-person's DB password from `~/.pgpass` until Google sign-in is on). Servers **calcofi (CTD
-QA/QC)** and **gis (legacy 2022)** are registered under `ben@ecoquants.com` and *shared*, so
-everyone sees them and enters their own role name + password.
+person's DB password from `~/.pgpass` until Google sign-in is on). Server **gis (legacy 2022)**
+is registered under `ben@ecoquants.com` and *shared*, so everyone sees it and enters their own
+role name + password (the **calcofi (CTD QA/QC)** entry went with the database, 2026-12-19).
 
 **Enable Google sign-in (one-time, needs the Cloud Console UI — gcloud cannot create OAuth
 clients):**

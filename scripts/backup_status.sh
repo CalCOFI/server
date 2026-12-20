@@ -8,7 +8,10 @@
 #   https://file.calcofi.io/status/pg_backup.ok   -> 200 healthy / 404 stale
 # so the CalCOFI/uptime (upptime) check `db-backup` goes red when the nightly GCS ship
 # is > MAX_BACKUP_AGE_H old or the weekly restore drill is > MAX_DRILL_AGE_D old (or failed).
-# No secrets in either file. This is the checker that has to exist independently of the
+# No secrets in either file. Database-agnostic: health depends only on the two status files, so a
+# retired database (the CTD team's `calcofi`, 2026-12-19) cannot turn it red by going quiet; a
+# name left in DRILL_DBS with no off-site dump WOULD fail the drill and so turn it red.
+# This is the checker that has to exist independently of the
 # backup job — if the job never runs, nothing else would remove the ok file.
 set -u
 MAX_BACKUP_AGE_H="${MAX_BACKUP_AGE_H:-36}"
